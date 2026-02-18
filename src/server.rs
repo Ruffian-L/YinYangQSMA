@@ -47,11 +47,39 @@ pub fn build_router(state: AppState) -> Router {
 }
 
 async fn auth_middleware(
-    State(_state): State<AppState>,
+    State(state): State<AppState>,
     req: Request,
     next: Next,
 ) -> Result<Response, StatusCode> {
-    Ok(next.run(req).await)
+    // Allow health and metrics endpoints without auth
+    let path = req.uri().path().to_string();
+    if path == "/health" || path == "/metrics" {
+        return Ok(next.run(req).await);
+    }
+
+    // If no API key is configured, allow all requests (opt-in security)
+    let expected_key = match &state.api_key {
+        Some(key) if !key.is_empty() => key.clone(),
+        _ => return Ok(next.run(req).await),
+    };
+
+    // Extract and validate Bearer token
+    let auth_header = req
+        .headers()
+        .get("authorization")
+        .and_then(|val| val.to_str().ok());
+
+    match auth_header {
+        Some(header) if header.starts_with("Bearer ") => {
+            let token = &header[7..];
+            if token == expected_key {
+                Ok(next.run(req).await)
+            } else {
+                Err(StatusCode::UNAUTHORIZED)
+            }
+        }
+        _ => Err(StatusCode::UNAUTHORIZED),
+    }
 }
 
 #[derive(Clone)]

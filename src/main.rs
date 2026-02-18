@@ -125,29 +125,8 @@ pub fn detect_request(text: &str) -> Option<RequestType> {
 
 /// Strip request tags from text so user sees clean output
 pub fn strip_request_tags(text: &str) -> String {
-    let patterns = [
-        "[REQUEST: SPIKE]",
-        "[REQUEST:SPIKE]",
-        "[REQUEST: FOCUS]",
-        "[REQUEST:FOCUS]",
-        "[REQUEST: EXPLORE]",
-        "[REQUEST:EXPLORE]",
-        "[REQUEST: RESET]",
-        "[REQUEST:RESET]",
-        "[request: spike]",
-        "[request:spike]",
-        "[request: focus]",
-        "[request:focus]",
-        "[request: explore]",
-        "[request:explore]",
-        "[request: reset]",
-        "[request:reset]",
-    ];
-    let mut result = text.to_string();
-    for pattern in patterns {
-        result = result.replace(pattern, "");
-    }
-    result.trim().to_string()
+    // [DEBUG] Tag stripping disabled to show raw model output
+    text.to_string()
 }
 
 // =============================================================================

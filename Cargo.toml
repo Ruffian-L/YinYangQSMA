@@ -9,9 +9,9 @@ path = "src/lib.rs"
 
 [dependencies]
 anyhow = "1.0"
-candle-core = { git = "https://github.com/huggingface/candle.git", branch = "main", features = ["cuda"] }
-candle-nn = { git = "https://github.com/huggingface/candle.git", branch = "main", features = ["cuda"] }
-candle-transformers = { git = "https://github.com/huggingface/candle.git", branch = "main", features = ["cuda"] }
+candle-core = { git = "https://github.com/huggingface/candle.git", rev = "4b46187c5367634e6a340ee9a5d698dfe72b8da5" }
+candle-nn = { git = "https://github.com/huggingface/candle.git", rev = "4b46187c5367634e6a340ee9a5d698dfe72b8da5" }
+candle-transformers = { git = "https://github.com/huggingface/candle.git", rev = "4b46187c5367634e6a340ee9a5d698dfe72b8da5" }
 clap = { version = "4.5", features = ["derive", "env"] }
 safetensors = "0.4.1"
 half = "2.3.1"
@@ -36,8 +36,10 @@ memmap2 = "0.9"
 # half = { version = "2.4", features = ["serde", "num-traits"] } // Duplicate
 
 [features]
-default = ["cuda"]
-cuda = []
+default = ["metal", "accelerate"]
+cuda = ["candle-core/cuda", "candle-nn/cuda", "candle-transformers/cuda"]
+metal = ["candle-core/metal", "candle-nn/metal", "candle-transformers/metal"]
+accelerate = ["candle-core/accelerate", "candle-nn/accelerate", "candle-transformers/accelerate"]
 
 [[bin]]
 name = "niodoo"
