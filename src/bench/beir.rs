@@ -48,6 +48,14 @@ impl BeirLoader {
     }
 
     pub fn load_corpus(&mut self, path: &str) -> Result<()> {
+        // Prevent path traversal attacks by rejecting paths containing '..'
+        let path = Path::new(path);
+        if path
+            .components()
+            .any(|c| c == std::path::Component::ParentDir)
+        {
+            return Err(anyhow::anyhow!("Invalid input: {}", path.display()));
+        }
         let file = File::open(path).context("Failed to open corpus file")?;
         let reader = BufReader::new(file);
         for line in reader.lines() {
