@@ -8,7 +8,7 @@ use niodoo::physics::naked_llama::{PhysicsEngine, QuantizedNakedLlama};
 use niodoo::physics::optimizer::PhysicsParams;
 use niodoo::physics::sensors::Sensor;
 use niodoo::physics::vae::ManifoldVAE;
-use niodoo::physics::websocket::{start_physics_server, PhysicsUpdate};
+use niodoo::physics::websocket::PhysicsUpdate;
 use rand::distributions::Distribution;
 use rand::distributions::WeightedIndex;
 use rand::rngs::StdRng;
@@ -22,7 +22,7 @@ use std::io::Write;
 use std::path::Path;
 use std::sync::mpsc::Sender;
 use tokenizers::Tokenizer;
-use tokio::sync::mpsc;
+
 
 // =============================================================================
 // NIODOO v1.0 GOLD MASTER CONFIGURATION
@@ -2251,23 +2251,6 @@ fn simulate_fitness(_p: &PhysicsParams) -> f32 {
 // =============================================================================
 
 fn main() -> Result<()> {
-    // Safety: Use proper port check instead of dangerous `fuser` command
-    // Try to bind to the port first; if it fails, the port is in use
-    match std::net::TcpListener::bind("0.0.0.0:3002") {
-        Ok(listener) => drop(listener), // Port was free, we can proceed
-        Err(_) => {
-            eprintln!("[WARN] Port 3002 already in use. Websocket server may fail to start.");
-            // In debug mode only, attempt to free the port
-            #[cfg(debug_assertions)]
-            {
-                let _ = std::process::Command::new("fuser")
-                    .args(&["-k", "-n", "tcp", "3002"])
-                    .output();
-                std::thread::sleep(std::time::Duration::from_millis(500));
-            }
-        }
-    }
-
     std::env::set_var("CUDA_VISIBLE_DEVICES", "0");
     let args = Args::parse();
     let rt = tokio::runtime::Runtime::new()?;
@@ -2591,8 +2574,8 @@ async fn run_simulation(_vis_tx: Option<Sender<Vec<RenderParticle>>>, args: Args
     println!("DEVICE: {:?}", device); // Corrected syntax: removed trailing `(FORCED CPU MODE)", device);`
     println!("MODE: Naked Llama (Physics Attention) - EVOLVED V4.1");
 
-    let (tx_ctrl, _control_rx) = mpsc::channel(100);
-    let broadcast_tx = start_physics_server(3002, tx_ctrl).await;
+    // No-op broadcast channel (no network ports opened)
+    let (broadcast_tx, _) = tokio::sync::broadcast::channel::<PhysicsUpdate>(16);
 
     println!(" [MEMORY] Loading Model...");
     let mut model = load_model(&args.model_path, &device)?;
