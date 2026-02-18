@@ -1,0 +1,5 @@
+{"_type": "session_start", "config": {"total_episodes": 3, "use_seed": false, "use_tda": false, "use_niodoo": false, "use_splat": false, "tda_interval": 5, "dream_interval": 10, "niodoo_tag_interval": 5, "seed_episodes": 0, "instinct_weight": 0}, "_timestamp": "2026-02-18T09:18:15.083759"}
+{"_type": "episode", "episode": 0, "max_pos": -0.44019508361816406, "steps": 200, "success": "False", "total_wins": 0, "beta": 1.5, "splat_count": 3, "_timestamp": "2026-02-18T09:18:15.092391"}
+{"_type": "episode", "episode": 1, "max_pos": -0.47084417939186096, "steps": 200, "success": "False", "total_wins": 0, "beta": 1.4925, "splat_count": 5, "_timestamp": "2026-02-18T09:18:15.102227"}
+{"_type": "episode", "episode": 2, "max_pos": -0.38092875480651855, "steps": 200, "success": "False", "total_wins": 0, "beta": 1.4850375, "splat_count": 5, "_timestamp": "2026-02-18T09:18:15.113098"}
+{"_type": "session_complete", "total_wins": 0, "total_episodes": 3, "win_rate": 0.0, "avg_steps": 0, "first_success": null, "tda_events": 0, "_timestamp": "2026-02-18T09:18:15.113178"}
