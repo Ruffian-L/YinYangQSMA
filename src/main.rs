@@ -142,12 +142,16 @@ pub fn strip_request_tags(text: &str) -> String {
 // =============================================================================
 enum ModelWrapper {
     Quantized(QuantizedNakedLlama, Tokenizer),
+    #[cfg(feature = "mlx")]
+    Mlx(niodoo::llm::mlx_loader::MlxQwen3Model, Tokenizer, Device),
 }
 
 impl ModelWrapper {
     fn tokenizer(&self) -> &Tokenizer {
         match self {
             Self::Quantized(_, tokenizer) => tokenizer,
+            #[cfg(feature = "mlx")]
+            Self::Mlx(_, tokenizer, _) => tokenizer,
         }
     }
 
@@ -156,6 +160,13 @@ impl ModelWrapper {
             Self::Quantized(m, _) => m
                 .embed_tokens_forward(input)
                 .map_err(|e| anyhow::anyhow!(e)),
+            #[cfg(feature = "mlx")]
+            Self::Mlx(m, _, device) => {
+                // Convert token IDs to MLX, embed, convert back
+                let mlx_input = niodoo::llm::mlx_loader::candle_to_mlx(input)?;
+                let embedded = m.embed_tokens(&mlx_input)?;
+                niodoo::llm::mlx_loader::mlx_to_candle(&embedded, device)
+            }
         }
     }
 
@@ -170,15 +181,48 @@ impl ModelWrapper {
             Self::Quantized(m, _) => m
                 .forward_physics(input, index_pos, physics, ghost_vector)
                 .map_err(|e| anyhow::anyhow!(e)),
+            #[cfg(feature = "mlx")]
+            Self::Mlx(m, _, device) => {
+                // Convert token IDs to MLX array
+                let mlx_input = niodoo::llm::mlx_loader::candle_to_mlx(input)?;
+                // Run forward through MLX model
+                let (mlx_logits, mlx_hidden) = m.forward(&mlx_input, index_pos)?;
+                // Convert back to candle tensors
+                let logits = niodoo::llm::mlx_loader::mlx_to_candle(&mlx_logits, device)?;
+                let hidden = niodoo::llm::mlx_loader::mlx_to_candle(&mlx_hidden, device)?;
+
+                // Apply physics to the hidden state (post-hoc blending)
+                let (start_layer, end_layer) = physics.get_physics_layer_range();
+                let mid_layer = (start_layer + end_layer) / 2;
+                let force_delta = physics.apply_forces(&hidden, mid_layer, ghost_vector)
+                    .map_err(|e| anyhow::anyhow!(e))?;
+                let physics_blend = physics.get_physics_blend();
+
+                let blended_hidden = if physics.use_multiplicative_blend() {
+                    let blend_t = Tensor::new(physics_blend, hidden.device())?;
+                    let scaled_force = force_delta.broadcast_mul(&blend_t)?;
+                    let ones = scaled_force.ones_like()?;
+                    let scale = (ones + scaled_force)?;
+                    hidden.broadcast_mul(&scale)?
+                } else {
+                    let blend_t = Tensor::new(physics_blend, hidden.device())?;
+                    (hidden + force_delta.broadcast_mul(&blend_t)?)?
+                };
+
+                Ok((logits, blended_hidden))
+            }
         }
     }
 
     fn append_token(&mut self, _token: u32) {
         match self {
             Self::Quantized(_, _) => {}
+            #[cfg(feature = "mlx")]
+            Self::Mlx(_, _, _) => {}
         }
     }
 }
+
 
 // =============================================================================
 // CLI ARGUMENTS
@@ -316,29 +360,58 @@ fn load_model(model_path: &str, device: &Device) -> Result<ModelWrapper> {
     let path = std::path::PathBuf::from(model_path);
     println!(" [LOADER] Loading model from: {:?}", path);
 
-    // Assume GGUF
-    let parent = path.parent().unwrap_or(std::path::Path::new("."));
-    // Try to find tokenizer
-    let possible_tokenizers = vec![
-        parent.join("tokenizer.json"),
-        parent.join("tokenizer.model"),
-        std::path::PathBuf::from("tokenizer.json"),
-    ];
-    let tokenizer_path = possible_tokenizers
-        .into_iter()
-        .find(|p| p.exists())
-        .ok_or_else(|| anyhow::anyhow!("Could not find tokenizer.json or tokenizer.model"))?;
+    // Try candle GGUF loading first
+    let candle_result = (|| -> Result<ModelWrapper> {
+        let parent = path.parent().unwrap_or(std::path::Path::new("."));
+        let possible_tokenizers = vec![
+            parent.join("tokenizer.json"),
+            parent.join("tokenizer.model"),
+            std::path::PathBuf::from("tokenizer.json"),
+        ];
+        let tokenizer_path = possible_tokenizers
+            .into_iter()
+            .find(|p| p.exists())
+            .ok_or_else(|| anyhow::anyhow!("Could not find tokenizer.json or tokenizer.model"))?;
 
-    println!(" [LOADER] Using tokenizer: {:?}", tokenizer_path);
-    let tokenizer = Tokenizer::from_file(&tokenizer_path).map_err(|e| anyhow::anyhow!(e))?;
+        println!(" [LOADER] Using tokenizer: {:?}", tokenizer_path);
+        let tokenizer = Tokenizer::from_file(&tokenizer_path).map_err(|e| anyhow::anyhow!(e))?;
 
-    let mut file = std::fs::File::open(&path)?;
-    let content = gguf_file::Content::read(&mut file).map_err(|e| anyhow::anyhow!(e))?;
-    let model = QuantizedNakedLlama::load_gguf(content, &mut file, device)
-        .map_err(|e| anyhow::anyhow!(e))?;
+        let mut file = std::fs::File::open(&path)?;
+        let content = gguf_file::Content::read(&mut file).map_err(|e| anyhow::anyhow!(e))?;
+        let model = QuantizedNakedLlama::load_gguf(content, &mut file, device)
+            .map_err(|e| anyhow::anyhow!(e))?;
 
-    Ok(ModelWrapper::Quantized(model, tokenizer))
+        Ok(ModelWrapper::Quantized(model, tokenizer))
+    })();
+
+    match candle_result {
+        Ok(wrapper) => {
+            println!(" [LOADER] Candle GGUF loaded successfully!");
+            Ok(wrapper)
+        }
+        Err(candle_err) => {
+            println!(" [LOADER] Candle GGUF failed: {}", candle_err);
+            println!(" [LOADER] Falling back to MLX backend...");
+
+            #[cfg(feature = "mlx")]
+            {
+                let (mlx_model, tokenizer) = niodoo::llm::mlx_loader::load_mlx_model(model_path)?;
+                println!(" [LOADER] MLX model loaded! ({} layers, {} hidden)",
+                    mlx_model.num_layers(), mlx_model.hidden_size());
+                Ok(ModelWrapper::Mlx(mlx_model, tokenizer, device.clone()))
+            }
+
+            #[cfg(not(feature = "mlx"))]
+            {
+                anyhow::bail!(
+                    "Candle failed: {}. Compile with --features mlx for MLX fallback.",
+                    candle_err
+                )
+            }
+        }
+    }
 }
+
 
 // =============================================================================
 // NIODOO COMPONENTS
