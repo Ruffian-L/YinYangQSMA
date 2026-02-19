@@ -22,6 +22,8 @@ DEFAULT_SEED = 123
 
 
 def load_prompts(path):
+    if "../" in path or "..\\" in path:
+        raise Exception("Invalid file path")
     with open(path, 'r') as f:
         return json.load(f)
 
