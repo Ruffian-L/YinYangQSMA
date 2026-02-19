@@ -59,6 +59,13 @@ impl RealHnswIndex {
     }
 
     pub fn save(&self, path: &Path) -> Result<()> {
+        // Prevent path traversal attacks by rejecting paths containing '..'
+        if path
+            .components()
+            .any(|c| c == std::path::Component::ParentDir)
+        {
+            return Err(anyhow::anyhow!("Invalid input: {}", path.display()));
+        }
         let file = File::create(path).context("Failed to create index file")?;
         let writer = BufWriter::new(file);
         bincode::serialize_into(writer, self).context("Failed to serialize index")?;
@@ -66,6 +73,13 @@ impl RealHnswIndex {
     }
 
     pub fn load(path: &Path) -> Result<Self> {
+        // Prevent path traversal attacks by rejecting paths containing '..'
+        if path
+            .components()
+            .any(|c| c == std::path::Component::ParentDir)
+        {
+            return Err(anyhow::anyhow!("Invalid input: {}", path.display()));
+        }
         let file = File::open(path).context("Failed to open index file")?;
         let reader = BufReader::new(file);
         let mut index: Self =
