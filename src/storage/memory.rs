@@ -178,6 +178,13 @@ impl<B: SplatBlobStore + Serialize + serde::de::DeserializeOwned> TopologicalMem
         println!("Loading split files: {:?} / {:?}", geom_path, sem_path);
 
         // 1. Read Geometry
+        if geom_path
+            .components()
+            .any(|c| c == std::path::Component::ParentDir)
+        {
+            // Prevent path traversal attacks by rejecting paths containing '..'
+            anyhow::bail!("Invalid input: {}", geom_path.display());
+        }
         let mut geom_file = File::open(geom_path)?;
         let mut header_bytes = [0u8; std::mem::size_of::<SplatFileHeader>()];
         geom_file.read_exact(&mut header_bytes)?;
@@ -218,6 +225,13 @@ impl<B: SplatBlobStore + Serialize + serde::de::DeserializeOwned> TopologicalMem
             format!("{}_meta.bin", sem_path_str)
         };
         let meta_path = Path::new(&meta_path_str);
+        if meta_path
+            .components()
+            .any(|c| c == std::path::Component::ParentDir)
+        {
+            // Prevent path traversal attacks by rejecting paths containing '..'
+            anyhow::bail!("Invalid input: {}", meta_path.display());
+        }
 
         if !meta_path.exists() {
             anyhow::bail!(
@@ -226,6 +240,13 @@ impl<B: SplatBlobStore + Serialize + serde::de::DeserializeOwned> TopologicalMem
             );
         }
 
+        if meta_path
+            .components()
+            .any(|c| c == std::path::Component::ParentDir)
+        {
+            // Prevent path traversal attacks by rejecting paths containing '..'
+            anyhow::bail!("Invalid input: {}", meta_path.display());
+        }
         let meta_file = File::open(meta_path)?;
         let mut meta_reader = BufReader::new(meta_file);
 
@@ -305,6 +326,14 @@ impl<B: SplatBlobStore + Serialize + serde::de::DeserializeOwned> TopologicalMem
     }
 
     pub fn load_from_disk<P: AsRef<Path>>(path: P) -> Result<Self> {
+        if path
+            .as_ref()
+            .components()
+            .any(|c| c == std::path::Component::ParentDir)
+        {
+            // Prevent path traversal attacks by rejecting paths containing '..'
+            anyhow::bail!("Invalid input: {}", path.as_ref().display());
+        }
         let file = File::open(path)?;
         let reader = BufReader::new(file);
         let store: Self = serde_json::from_reader(reader)?;
@@ -505,7 +534,21 @@ impl<B: SplatBlobStore> TopologicalMemoryStore<B> {
     /// .emb -> f32 Embeddings
     /// _meta.bin -> SplatSemantics (Bincode)
     pub fn save_split_files(&self, geom_path: &str, sem_path: &str) -> Result<()> {
+        if Path::new(geom_path)
+            .components()
+            .any(|c| c == std::path::Component::ParentDir)
+        {
+            // Prevent path traversal attacks by rejecting paths containing '..'
+            anyhow::bail!("Invalid input: {}", geom_path);
+        }
         let mut geom_file = File::create(geom_path)?;
+        if Path::new(sem_path)
+            .components()
+            .any(|c| c == std::path::Component::ParentDir)
+        {
+            // Prevent path traversal attacks by rejecting paths containing '..'
+            anyhow::bail!("Invalid input: {}", sem_path);
+        }
         let mut sem_file = File::create(sem_path)?;
 
         // Sidecar files
@@ -517,11 +560,39 @@ impl<B: SplatBlobStore> TopologicalMemoryStore<B> {
             format!("{}_meta.bin", sem_path)
         };
 
+        if Path::new(&ids_path)
+            .components()
+            .any(|c| c == std::path::Component::ParentDir)
+        {
+            // Prevent path traversal attacks by rejecting paths containing '..'
+            anyhow::bail!("Invalid input: {}", ids_path);
+        }
         let mut ids_file = File::create(&ids_path)?;
+        if Path::new(&emb_path)
+            .components()
+            .any(|c| c == std::path::Component::ParentDir)
+        {
+            // Prevent path traversal attacks by rejecting paths containing '..'
+            anyhow::bail!("Invalid input: {}", emb_path);
+        }
         let mut emb_file = File::create(&emb_path)?;
+        if Path::new(&meta_path)
+            .components()
+            .any(|c| c == std::path::Component::ParentDir)
+        {
+            // Prevent path traversal attacks by rejecting paths containing '..'
+            anyhow::bail!("Invalid input: {}", meta_path);
+        }
         let mut meta_file = File::create(&meta_path)?;
 
         let lgt_path = sem_path.replace(".sem", ".lgt");
+        if Path::new(&lgt_path)
+            .components()
+            .any(|c| c == std::path::Component::ParentDir)
+        {
+            // Prevent path traversal attacks by rejecting paths containing '..'
+            anyhow::bail!("Invalid input: {}", lgt_path);
+        }
         let mut lgt_file = File::create(&lgt_path)?;
 
         let entries_count = self.entries.len() as u64;
