@@ -126,6 +126,13 @@ impl MlxQwen3Model {
     pub fn load(model_dir: &Path) -> Result<Self> {
         // Load config
         let config_path = model_dir.join("config.json");
+        // Prevent path traversal attacks by rejecting paths containing '..'
+        if config_path
+            .components()
+            .any(|c| c == std::path::Component::ParentDir)
+        {
+            return Err(anyhow::anyhow!("Invalid input: {}", config_path.display()));
+        }
         let config: Qwen3Config = serde_json::from_slice(&std::fs::read(&config_path)?)?;
         println!(
             " [MLX] Config loaded: {} layers, {} hidden, {} heads",
@@ -160,6 +167,13 @@ impl MlxQwen3Model {
     }
 
     fn load_safetensors_file(path: &Path) -> Result<HashMap<String, Array>> {
+        // Prevent path traversal attacks by rejecting paths containing '..'
+        if path
+            .components()
+            .any(|c| c == std::path::Component::ParentDir)
+        {
+            return Err(anyhow::anyhow!("Invalid input: {}", path.display()));
+        }
         let data = std::fs::read(path)?;
         let tensors = safetensors::SafeTensors::deserialize(&data)
             .map_err(|e| anyhow::anyhow!("Safetensors error: {}", e))?;
@@ -212,6 +226,13 @@ impl MlxQwen3Model {
         // Find the index file to know total shards
         let index_path = model_dir.join("model.safetensors.index.json");
         if index_path.exists() {
+            // Prevent path traversal attacks by rejecting paths containing '..'
+            if index_path
+                .components()
+                .any(|c| c == std::path::Component::ParentDir)
+            {
+                return Err(anyhow::anyhow!("Invalid input: {}", index_path.display()));
+            }
             let index: serde_json::Value = serde_json::from_slice(&std::fs::read(&index_path)?)?;
             if let Some(weight_map) = index.get("weight_map").and_then(|v| v.as_object()) {
                 // Get unique shard files
@@ -237,6 +258,13 @@ impl MlxQwen3Model {
                 let shard_name = format!("model-{:05}-of-*.safetensors", shard_idx);
                 let pattern = model_dir.join(&shard_name);
                 // Simple glob: try common patterns
+                // Prevent path traversal attacks by rejecting paths containing '..'
+                if model_dir
+                    .components()
+                    .any(|c| c == std::path::Component::ParentDir)
+                {
+                    return Err(anyhow::anyhow!("Invalid input: {}", model_dir.display()));
+                }
                 let candidates: Vec<_> = std::fs::read_dir(model_dir)?
                     .filter_map(|e| e.ok())
                     .filter(|e| {
@@ -613,6 +641,13 @@ impl MlxQwen3Model {
 /// Returns the MLX model and a tokenizer.
 pub fn load_mlx_model(model_path: &str) -> Result<(MlxQwen3Model, Tokenizer)> {
     let path = std::path::PathBuf::from(model_path);
+    // Prevent path traversal attacks by rejecting paths containing '..'
+    if path
+        .components()
+        .any(|c| c == std::path::Component::ParentDir)
+    {
+        return Err(anyhow::anyhow!("Invalid input: {}", path.display()));
+    }
 
     if path.is_dir() {
         // Local directory with safetensors
