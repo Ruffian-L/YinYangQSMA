@@ -93,6 +93,10 @@ where
     T::Archived: rkyv::Portable,
     F: FnOnce(&T::Archived) -> R,
 {
+    // Prevent path traversal attacks by rejecting paths containing '..'
+    if path.components().any(|c| c == std::path::Component::ParentDir) {
+        return Err(anyhow::anyhow!("Invalid input: {}", path.display()));
+    }
     let file = std::fs::File::open(path)?;
     let mmap = unsafe { memmap2::MmapOptions::new().map(&file)? };
 
