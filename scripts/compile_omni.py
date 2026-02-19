@@ -12,8 +12,12 @@ LOG_DIR = "artifacts/logs/omni_tune"
 OUT_FILE = "artifacts/omni_tune_FULL_RESPONSES.md"
 
 def extract_text(log_path):
+    base_real = os.path.realpath(LOG_DIR)
+    target_real = os.path.realpath(log_path)
+    if os.path.commonpath([base_real, target_real]) != base_real:
+        raise Exception("Invalid file path")
     text = ""
-    with open(log_path, "r") as f:
+    with open(target_real, "r") as f:
         for line in f:
             if "[DBG: Decoded" in line:
                 try:
