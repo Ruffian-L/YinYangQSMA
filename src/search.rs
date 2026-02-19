@@ -49,6 +49,16 @@ impl Searcher {
 
         // Load Manifest
         println!("Loading manifest from {:?}", manifest_path);
+        // Prevent path traversal attacks by rejecting paths containing '..'
+        if manifest_path
+            .components()
+            .any(|c| c == std::path::Component::ParentDir)
+        {
+            return Err(anyhow::anyhow!(
+                "Invalid input: {}",
+                manifest_path.display()
+            ));
+        }
         let manifest_file = std::fs::File::open(manifest_path)?;
         let manifest: SplatManifest = bincode::deserialize_from(manifest_file)?;
 
